@@ -2,6 +2,8 @@ name: APK yygnamak
 on:
   push:
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -14,8 +16,19 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - run: gradle assembleDebug --no-daemon
-      - uses: actions/upload-artifact@v4
-        with:
-          name: talyp-terjime-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Modeli yuklemek
+        run: |
+          mkdir -p app/src/main/assets/model
+          cd app/src/main/assets/model
+          BASE=https://huggingface.co/Xenova/nllb-200-distilled-600M/resolve/main
+          for f in sentencepiece.bpe.model tokenizer.json onnx/encoder_model_quantized.onnx onnx/decoder_model_merged_quantized.onnx; do
+            curl -fL --retry 5 -o "$(basename $f)" "$BASE/$f"
+          done
+          ls -l
+      - run: gradle assembleDebug --no-daemon -Dorg.gradle.jvmargs=-Xmx6g
+      - name: APK cap etmek
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk TalypTerjime.apk
+          gh release create "v${{ github.run_number }}" TalypTerjime.apk --title "Talyp Terjime v${{ github.run_number }}" --notes "Model APK-nyn icinde"
